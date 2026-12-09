@@ -26,12 +26,16 @@ Runs the whole project with Docker Compose, reachable on one local port, with co
 - **THEN** no host port is published
 
 ### Requirement: Configuration comes from .env
-The web service SHALL read `OPENAI_KEY`, `ATTIC_URL`, `ATTIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_PUBLIC_KEY`, and `LANGFUSE_BASE_URL` from the environment that Compose loads from `.env`. A missing variable SHALL stop the service at startup with a message that names the variable.
+The web service SHALL read `OPENAI_KEY`, `ATTIC_URL`, `ATTIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_PUBLIC_KEY`, and `LANGFUSE_BASE_URL` from the environment that Compose loads from `.env`. A missing variable SHALL stop the service at startup with a message that names the variable. `TRUSTED_PROXY` is optional.
 
 #### Scenario: Missing variable
 - **WHEN** `.env` lacks `ATTIC_KEY`
 - **THEN** the web service exits at startup
 - **AND** the log names `ATTIC_KEY`
+
+#### Scenario: Unit tests name the proxy
+- **WHEN** the unit test profile starts
+- **THEN** its environment sets `TRUSTED_PROXY`, so tests can set the visitor IP with `X-Real-IP`
 
 ### Requirement: Conversations survive a restart
 Conversations and events SHALL live in a SQLite database on a named Compose volume.

@@ -1,15 +1,19 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
 import re
 import socket
+import uuid
 
 from fastapi import FastAPI
+from fastapi import Request as WebRequest
 import httpx
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 import uvicorn
 
-from attic_guest.db import Conversation
+from attic_guest.db import Conversation, Request
 from attic_guest.events import EventLog, StoredEvent
+from attic_guest.web import visitor_ip
 
 
 async def test_main_screen_has_one_prompt_and_button(app: FastAPI) -> None:
@@ -247,3 +251,105 @@ async def test_composers_limit_length(app: FastAPI, engine: AsyncEngine) -> None
 
     assert 'maxlength="1000"' in index
     assert 'maxlength="1000"' in page
+
+
+async def test_visitor_ip_follows_x_real_ip_only_from_the_trusted_proxy(app: FastAPI) -> None:
+    seen: list[str] = []
+
+    @app.get("/_ip")
+    async def show_ip(request: WebRequest) -> str:
+        found = visitor_ip(request, app.state.services.trusted_proxy)
+        seen.append(found)
+        return found
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
+        await client.get("/_ip", headers={"X-Real-IP": "203.0.113.7"})
+        await client.get("/_ip")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app, client=("198.51.100.9", 4000)), base_url="http://test"
+    ) as client:
+        await client.get("/_ip", headers={"X-Real-IP": "203.0.113.7"})
+
+    assert seen == ["203.0.113.7", "127.0.0.1", "198.51.100.9"]
+
+
+async def test_rate_limited_event_renders_as_warning_with_idle_form(app: FastAPI, engine: AsyncEngine) -> None:
+    events = EventLog(async_sessionmaker(engine))
+    conversation_id = await events.create_conversation("Есть дрель?")
+    await events.record(
+        conversation_id,
+        "rate_limited",
+        {"text": "Too many requests from your address. Please try again in 54 minutes."},
+        run_state="idle",
+    )
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
+        page = (await client.get(f"/conversations/{conversation_id}")).text
+
+    assert 'role="status" class="alert alert-warning alert-soft break-words"' in page
+    assert "Too many requests from your address. Please try again in 54 minutes." in page
+    assert page.index("Есть дрель?") < page.index("Too many requests")
+    assert 'data-state="idle"' in page
+    assert "<fieldset disabled" not in page
+
+
+async def test_over_the_limit_message_is_stored_with_a_notice_and_no_run(app: FastAPI, engine: AsyncEngine) -> None:
+    now = datetime.now(UTC).replace(tzinfo=None)
+    async with AsyncSession(engine) as session:
+        session.add(Request(ip="203.0.113.7", created_at=now - timedelta(hours=1, minutes=30)))
+        session.add_all(Request(ip="203.0.113.7", created_at=now - timedelta(minutes=1)) for _ in range(99))
+        await session.commit()
+    marker = f"LIMITED {uuid.uuid4()}"
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
+        created = await client.post("/conversations", data={"text": marker}, headers={"X-Real-IP": "203.0.113.7"})
+        page = (await client.get(created.headers["location"])).text
+        follow_up = await client.post(
+            f"{created.headers['location']}/messages",
+            data={"text": "HELLO again"},
+            headers={"X-Real-IP": "203.0.113.7"},
+        )
+        page_after = (await client.get(created.headers["location"])).text
+        other = await client.post("/conversations", data={"text": "HELLO other"}, headers={"X-Real-IP": "198.51.100.9"})
+    await app.state.services.runner.stop()
+    async with httpx.AsyncClient() as client:
+        seen = (await client.get("http://fakes:8000/_requests")).json()
+
+    assert created.status_code == 303
+    assert marker in page
+    assert "Too many requests from your address. Please try again in 22 hours 30 minutes." in page
+    assert follow_up.status_code == 303
+    assert page_after.count("Too many requests from your address.") == 2
+    assert "HELLO again" in page_after
+    assert other.status_code == 303
+    assert not any(marker in r["body"] for r in seen)
+    recorded = await EventLog(async_sessionmaker(engine)).read(other.headers["location"].rsplit("/", 1)[1])
+    assert [e.kind for e in recorded][-1] == "run_finished"
+    async with AsyncSession(engine) as session:
+        counts = [
+            await session.scalar(select(func.count()).select_from(Request).where(Request.ip == ip))
+            for ip in ("203.0.113.7", "198.51.100.9")
+        ]
+    assert counts == [100, 1]
+
+
+async def test_page_views_and_streams_add_no_request_rows(app: FastAPI, engine: AsyncEngine) -> None:
+    events = EventLog(async_sessionmaker(engine))
+    conversation_id = await events.create_conversation("Hi")
+    await events.record(conversation_id, "run_finished", {}, run_state="idle")
+
+    listener = socket.create_server(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="warning"))
+    serving = asyncio.create_task(server.serve(sockets=[listener]))
+
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as client:
+        await client.get("/")
+        await client.get(f"/conversations/{conversation_id}")
+        async with client.stream("GET", f"/conversations/{conversation_id}/events") as stream:
+            await anext(stream.aiter_lines())
+    server.should_exit = True
+    await serving
+
+    async with AsyncSession(engine) as session:
+        assert await session.scalar(select(func.count()).select_from(Request)) == 0

@@ -18,11 +18,16 @@ Shows a conversation to anyone who has its URL, including live assistant progres
 - **THEN** the response status is 404
 
 ### Requirement: Page shows stored events in order
-The page SHALL list every stored event of the conversation in creation order: user messages, assistant messages, tool calls, tool results, and run failures.
+The page SHALL list every stored event of the conversation in creation order: user messages, assistant messages, tool calls, tool results, run failures, and limit notices.
 
 #### Scenario: Reload after a finished run
 - **WHEN** a visitor reloads a conversation whose run called one tool and then answered
 - **THEN** the page shows the user message, the tool call, the tool result, and the assistant message in that order
+
+#### Scenario: Limit notice rendered
+- **WHEN** a visitor opens a conversation whose last message was refused by the request limit
+- **THEN** the page shows the refused user message, then a warning box with the notice text
+- **AND** the prompt box is enabled
 
 ### Requirement: Tool calls show name, arguments, and result
 Each tool call SHALL show as one row with the tool name, a one-line argument summary, and a status: running, done, or error. Expanding the row SHALL show the full arguments and the result content, or the error text, pretty-printed when they are JSON. Expanded content SHALL have a height limit and scroll inside.

@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+import ipaddress
 from typing import Annotated
 
 from fastapi import APIRouter, Form, Header, HTTPException, Request
@@ -7,7 +8,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
-from attic_guest.events import Draft, EventLog
+from attic_guest.events import Draft, EventLog, TextPayload
+from attic_guest.limits import RequestLimiter, notice
 from attic_guest.rendering import markdown
 from attic_guest.runs import Runner
 
@@ -16,6 +18,8 @@ from attic_guest.runs import Runner
 class Services:
     events: EventLog
     runner: Runner
+    limiter: RequestLimiter
+    trusted_proxy: ipaddress.IPv4Network | ipaddress.IPv6Network | None
     templates: Jinja2Templates
 
 
@@ -27,6 +31,23 @@ MAX_MESSAGE_LENGTH = 1000
 def services(request: Request) -> Services:
     found: Services = request.app.state.services
     return found
+
+
+def visitor_ip(request: Request, trusted_proxy: ipaddress.IPv4Network | ipaddress.IPv6Network | None) -> str:
+    assert request.client is not None
+    peer = request.client.host
+    header = request.headers.get("x-real-ip")
+    if header and trusted_proxy is not None and ipaddress.ip_address(peer) in trusted_proxy:
+        return header
+    return peer
+
+
+async def start_or_refuse(found: Services, conversation_id: str, ip: str) -> None:
+    wait = await found.limiter.reserve(ip)
+    if wait is None:
+        found.runner.start(conversation_id, ip)
+        return
+    await found.events.record(conversation_id, "rate_limited", TextPayload(text=notice(wait)), run_state="idle")
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -43,7 +64,7 @@ async def create_conversation(request: Request, text: Annotated[str, Form()] = "
         return RedirectResponse("/", status_code=303)
     found = services(request)
     conversation_id = await found.events.create_conversation(text)
-    found.runner.start(conversation_id)
+    await start_or_refuse(found, conversation_id, visitor_ip(request, found.trusted_proxy))
     return RedirectResponse(f"/conversations/{conversation_id}", status_code=303)
 
 
@@ -80,7 +101,7 @@ async def add_message(
     if text.strip():
         if not await found.events.add_user_message(conversation_id, text):
             return HTMLResponse("A run is already active in this conversation.", status_code=409)
-        found.runner.start(conversation_id)
+        await start_or_refuse(found, conversation_id, visitor_ip(request, found.trusted_proxy))
     return RedirectResponse(f"/conversations/{conversation_id}", status_code=303)
 
 

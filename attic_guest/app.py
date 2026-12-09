@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from attic_guest.db import create_engine
 from attic_guest.events import EventLog
+from attic_guest.limits import RequestLimiter
 from attic_guest.rendering import markdown, pretty_json, tool_summary
 from attic_guest.runs import Runner
 from attic_guest.settings import load_settings
@@ -21,7 +22,8 @@ from attic_guest.web import MAX_MESSAGE_LENGTH, Services, router
 def create_app() -> FastAPI:
     settings = load_settings()
     engine = create_engine(settings.database_url)
-    events = EventLog(async_sessionmaker(engine, expire_on_commit=False))
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    events = EventLog(sessions)
     langfuse = Langfuse(
         public_key=settings.langfuse_public_key,
         secret_key=settings.langfuse_secret_key,
@@ -47,7 +49,13 @@ def create_app() -> FastAPI:
     templates = Jinja2Templates(Path(__file__).parent / "templates")
     templates.env.filters.update(markdown=markdown, pretty_json=pretty_json, tool_summary=tool_summary)
     templates.env.globals["max_message_length"] = MAX_MESSAGE_LENGTH
-    app.state.services = Services(events=events, runner=runner, templates=templates)
+    app.state.services = Services(
+        events=events,
+        runner=runner,
+        limiter=RequestLimiter(sessions),
+        trusted_proxy=settings.trusted_proxy,
+        templates=templates,
+    )
     app.include_router(router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
     return app

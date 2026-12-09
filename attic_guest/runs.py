@@ -23,8 +23,8 @@ class Runner:
     instructions: str
     tasks: set[asyncio.Task[None]] = field(default_factory=set)
 
-    def start(self, conversation_id: str) -> None:
-        task = asyncio.create_task(self.run_turn(conversation_id))
+    def start(self, conversation_id: str, ip: str) -> None:
+        task = asyncio.create_task(self.run_turn(conversation_id, ip))
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
 
@@ -34,12 +34,12 @@ class Runner:
         for task in self.tasks:
             task.cancel()
 
-    async def run_turn(self, conversation_id: str) -> None:
+    async def run_turn(self, conversation_id: str, ip: str) -> None:
         await self.events.record(conversation_id, "run_started", {})
         try:
             with (
                 get_client().start_as_current_observation(as_type="agent", name="assistant-run"),
-                propagate_attributes(session_id=conversation_id),
+                propagate_attributes(session_id=conversation_id, user_id=ip),
             ):
                 await self._run_rounds(conversation_id)
         except Exception as error:

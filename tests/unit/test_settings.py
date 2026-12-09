@@ -15,3 +15,17 @@ def test_reads_environment() -> None:
 
     assert settings.attic_url == "http://fakes:8000"
     assert settings.attic_key == "e2e-key"
+
+
+def test_missing_trusted_proxy_trusts_no_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TRUSTED_PROXY")
+
+    assert load_settings().trusted_proxy is None
+
+
+def test_trusted_proxy_accepts_a_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRUSTED_PROXY", "172.18.0.0/16")
+
+    settings = load_settings()
+
+    assert str(settings.trusted_proxy) == "172.18.0.0/16"

@@ -15,12 +15,16 @@
 <div id="event-{{ event.seq }}" role="alert" class="alert alert-error alert-soft break-words">
   <span>Run failed: {{ p.reason }}</span>
 </div>
+{% elif event.kind == "rate_limited" %}
+<div id="event-{{ event.seq }}" role="status" class="alert alert-warning alert-soft break-words">
+  <span>{{ p.text }}</span>
+</div>
 {% else %}
 <span id="event-{{ event.seq }}" hidden></span>
 {% endif %}
-{% if live and event.kind in ("assistant_message", "run_finished", "run_failed") %}
+{% if live and event.kind in ("assistant_message", "run_finished", "run_failed", "rate_limited") %}
 <div id="draft" hx-swap-oob="innerHTML"></div>
 {% endif %}
-{% if live and event.kind in ("run_started", "run_finished", "run_failed") %}
+{% if live and event.kind in ("run_started", "run_finished", "run_failed", "rate_limited") %}
 {% with running = event.kind == "run_started" %}{% include "_thinking.html" %}{% include "_controls.html" %}{% endwith %}
 {% endif %}

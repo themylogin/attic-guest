@@ -16,7 +16,7 @@ async def test_tool_round_then_answer(engine: AsyncEngine) -> None:
     runner = Runner(events, AsyncOpenAI(api_key="test-openai-key"), "http://fakes:8000", "e2e-key", "Help guests.")
     conversation_id = await events.create_conversation("How many drills do we own?")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     recorded = await events.read(conversation_id)
     assert [e.kind for e in recorded] == [
@@ -42,7 +42,7 @@ async def test_mcp_requests_carry_bearer_key_and_tools_reach_model(engine: Async
     runner = Runner(events, AsyncOpenAI(api_key="test-openai-key"), "http://fakes:8000", "e2e-key", "Help guests.")
     conversation_id = await events.create_conversation("HELLO tools check 7f3a")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     async with httpx.AsyncClient() as client:
         seen = (await client.get("http://fakes:8000/_requests")).json()
@@ -62,7 +62,7 @@ async def test_text_only_answer(engine: AsyncEngine) -> None:
     runner = Runner(events, AsyncOpenAI(api_key="test-openai-key"), "http://fakes:8000", "e2e-key", "Help guests.")
     conversation_id = await events.create_conversation("HELLO")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     recorded = await events.read(conversation_id)
     assert [e.kind for e in recorded] == ["user_message", "run_started", "assistant_message", "run_finished"]
@@ -74,7 +74,7 @@ async def test_round_limit_fails_run(engine: AsyncEngine) -> None:
     runner = Runner(events, AsyncOpenAI(api_key="test-openai-key"), "http://fakes:8000", "e2e-key", "Help guests.")
     conversation_id = await events.create_conversation("LOOP forever")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     recorded = await events.read(conversation_id)
     assert [e.kind for e in recorded].count("tool_call") == 8
@@ -88,7 +88,7 @@ async def test_tool_error_goes_back_to_model(engine: AsyncEngine) -> None:
     runner = Runner(events, AsyncOpenAI(api_key="test-openai-key"), "http://fakes:8000", "e2e-key", "Help guests.")
     conversation_id = await events.create_conversation("BROKEN tool please")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     recorded = await events.read(conversation_id)
     assert [e.kind for e in recorded] == [
@@ -111,7 +111,7 @@ async def test_model_error_fails_run(engine: AsyncEngine) -> None:
     runner = Runner(events, openai, "http://fakes:8000", "e2e-key", "Help guests.")
     conversation_id = await events.create_conversation("FAIL now")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     recorded = await events.read(conversation_id)
     assert [e.kind for e in recorded] == ["user_message", "run_started", "run_failed"]
@@ -124,7 +124,7 @@ async def test_rejected_mcp_key_fails_run(engine: AsyncEngine) -> None:
     runner = Runner(events, AsyncOpenAI(api_key="test-openai-key"), "http://fakes:8000", "wrong-key", "Help guests.")
     conversation_id = await events.create_conversation("How many drills?")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     recorded = await events.read(conversation_id)
     assert [e.kind for e in recorded] == ["user_message", "run_started", "run_failed"]
@@ -135,10 +135,10 @@ async def test_follow_up_sends_history(engine: AsyncEngine) -> None:
     events = EventLog(async_sessionmaker(engine))
     runner = Runner(events, AsyncOpenAI(api_key="test-openai-key"), "http://fakes:8000", "e2e-key", "Help guests.")
     conversation_id = await events.create_conversation("How many drills? 91c2")
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
     await events.add_user_message(conversation_id, "HELLO follow-up 91c2")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     async with httpx.AsyncClient() as client:
         seen = (await client.get("http://fakes:8000/_requests")).json()
@@ -166,7 +166,7 @@ async def test_tool_round_continues_from_previous_response(engine: AsyncEngine) 
     runner = Runner(events, AsyncOpenAI(api_key="test-openai-key"), "http://fakes:8000", "e2e-key", "Help guests.")
     conversation_id = await events.create_conversation("How many drills? c40d")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     async with httpx.AsyncClient() as client:
         seen = (await client.get("http://fakes:8000/_requests")).json()
@@ -185,7 +185,7 @@ async def test_run_is_traced_with_conversation_as_session(engine: AsyncEngine) -
     runner = Runner(events, AsyncOpenAI(api_key="test-openai-key"), "http://fakes:8000", "e2e-key", "Help guests.")
     conversation_id = await events.create_conversation("How many drills?")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
     get_client().flush()
 
     async with httpx.AsyncClient() as client:
@@ -196,6 +196,7 @@ async def test_run_is_traced_with_conversation_as_session(engine: AsyncEngine) -
     assert "assistant-run" in body
     assert "search_assets" in body
     assert "gpt-6.2-sol" in body
+    assert "203.0.113.7" in body
 
 
 @pytest.mark.parametrize(
@@ -216,7 +217,7 @@ async def test_fake_scripted_answers(engine: AsyncEngine, prompt: str, answer_st
     runner = Runner(events, AsyncOpenAI(api_key="test-openai-key"), "http://fakes:8000", "e2e-key", "Help guests.")
     conversation_id = await events.create_conversation(prompt)
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     answer = (await events.read(conversation_id))[2].payload["text"]
     assert answer.startswith(answer_start)
@@ -228,7 +229,7 @@ async def test_locations_are_removed_from_tool_results(engine: AsyncEngine) -> N
     runner = Runner(events, AsyncOpenAI(api_key="test-openai-key"), "http://fakes:8000", "e2e-key", "Help guests.")
     conversation_id = await events.create_conversation("How many drills? 5d0e")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     result = (await events.read(conversation_id))[3].payload["content"]
     assert json.loads(result) == {
@@ -248,7 +249,7 @@ async def test_every_model_call_carries_the_instructions(app: FastAPI) -> None:
     runner: Runner = app.state.services.runner
     conversation_id = await runner.events.create_conversation("How many drills? 0a7c")
 
-    await runner.run_turn(conversation_id)
+    await runner.run_turn(conversation_id, "203.0.113.7")
 
     async with httpx.AsyncClient() as client:
         seen = (await client.get("http://fakes:8000/_requests")).json()

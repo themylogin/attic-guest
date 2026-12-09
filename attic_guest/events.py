@@ -83,7 +83,7 @@ class EventLog:
                     update(Conversation).where(Conversation.id == conversation_id).values(run_state=run_state)
                 )
             event = await self._append(session, conversation_id, kind, payload)
-        if kind in ("assistant_message", "run_finished", "run_failed"):
+        if kind in ("assistant_message", "run_finished", "run_failed", "rate_limited"):
             self._drafts.pop(conversation_id, None)
         self._publish(conversation_id, event)
         return event

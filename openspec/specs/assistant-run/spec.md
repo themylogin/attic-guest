@@ -78,12 +78,16 @@ On startup the system SHALL mark every run that was still active as failed with 
 - **AND** the conversation accepts a new follow-up message
 
 ### Requirement: Runs are traced to Langfuse
-Each run SHALL create one Langfuse trace that contains the model calls and the tool calls. The trace SHALL carry the conversation id as session id. Langfuse settings come from `LANGFUSE_SECRET_KEY`, `LANGFUSE_PUBLIC_KEY`, and `LANGFUSE_BASE_URL`.
+Each run SHALL create one Langfuse trace that contains the model calls and the tool calls. The trace SHALL carry the conversation id as session id and the visitor IP that started the run as user id. Langfuse settings come from `LANGFUSE_SECRET_KEY`, `LANGFUSE_PUBLIC_KEY`, and `LANGFUSE_BASE_URL`.
 
 #### Scenario: Run traced
 - **WHEN** a run finishes
 - **THEN** Langfuse holds one trace with the conversation id as session id
 - **AND** the trace contains one generation per model call and one span per tool call
+
+#### Scenario: Trace names the visitor
+- **WHEN** a visitor with IP `203.0.113.7` sends a message and the run finishes
+- **THEN** the trace of that run carries user id `203.0.113.7`
 
 ### Requirement: Locations are removed from tool results
 When a tool result is JSON, the system SHALL remove every `location` and `location_id` key at any depth before it records the result and before the model receives it. Non-JSON results SHALL pass unchanged.

@@ -17,6 +17,8 @@ Put these variables in `.env`:
 
 The web service stops at startup if one of them is missing.
 
+Optional: `TRUSTED_PROXY`, the IP address or CIDR of the reverse proxy. Without it, no proxy is trusted and the peer address is the visitor IP.
+
 ## Assistant behavior
 
 The model gets only six Attic tools: `list_assets`, `search_assets`, `get_asset`, `list_categories`, `get_category`, and `get_category_asset_counts`. The app drops every other tool from the list, so the model never sees one. Use a read-only `ATTIC_KEY` anyway.
@@ -26,6 +28,14 @@ The app removes `location` and `location_id` from every tool result. The model a
 The model instructions live in `attic_guest/instructions.md`. `{attic_url}` in that file is replaced with `ATTIC_URL`. The instructions keep the model on the topic of the attic, make it search in Russian and reply in the user's language, and make it link items and show their photos. Item links open Attic pages, which need an Attic login. Photos show without a login.
 
 Limits: a message holds at most 1,000 characters, and a run stops after 8 tool rounds.
+
+## Visitor IP and request limit
+
+The app takes the visitor IP from the `X-Real-IP` header when the request comes from `TRUSTED_PROXY`. Other requests use the peer address. A proxy on the Docker host reaches the container through the bridge gateway, so a network such as `172.16.0.0/12` is the safe value. Only `X-Real-IP` is read.
+
+One IP may start 100 assistant runs in any 24 hours. A run starts with each message, new conversation or follow-up. Over the limit, the message is stored and no run starts. The conversation shows "Too many requests from your address. Please try again in 23 hours 6 minutes." instead of an answer. Refused messages do not count.
+
+Every Langfuse trace carries the visitor IP as the user id.
 
 ## Start
 
