@@ -1,0 +1,42 @@
+name: attic-guest-e2e
+
+services:
+  migrate:
+    networks: [isolated]
+
+  web:
+    environment:
+      OPENAI_KEY: test-openai-key
+      OPENAI_BASE_URL: http://fakes:8000/v1
+      ATTIC_URL: http://fakes:8000
+      ATTIC_KEY: e2e-key
+      LANGFUSE_PUBLIC_KEY: pk-lf-test
+      LANGFUSE_SECRET_KEY: sk-lf-test
+      LANGFUSE_BASE_URL: http://fakes:8000
+    depends_on:
+      fakes:
+        condition: service_started
+    networks: [isolated]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/')"]
+      interval: 1s
+      retries: 30
+
+  fakes:
+    networks: [isolated]
+
+  e2e:
+    profiles: [e2e]
+    build:
+      context: .
+      target: e2e
+    image: attic-guest-e2e
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [isolated]
+    command: ["pytest", "tests/e2e", "--base-url", "http://web:8000"]
+
+networks:
+  isolated:
+    internal: true

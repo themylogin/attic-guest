@@ -1,0 +1,50 @@
+[project]
+name = "attic-guest"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "aiosqlite",
+    "alembic",
+    "fastapi",
+    "jinja2",
+    "langfuse",
+    "markdown-it-py",
+    "mcp",
+    "openai",
+    "python-multipart",
+    "sqlalchemy[asyncio]",
+    "sse-starlette",
+    "uvicorn",
+]
+
+[dependency-groups]
+e2e = [
+    "httpx",
+    "playwright",
+    "pytest",
+    "pytest-playwright",
+]
+dev = [
+    { include-group = "e2e" },
+    "mypy",
+    "pytest-asyncio",
+    "ruff",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "ASYNC", "TID", "I"]
+ignore = ["ASYNC109", "TID252"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+
+[tool.mypy]
+strict = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"

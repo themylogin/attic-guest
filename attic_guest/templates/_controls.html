@@ -1,0 +1,11 @@
+<footer id="controls" data-state="{% if running %}running{% else %}idle{% endif %}"{% if live %} hx-swap-oob="true"{% endif %} class="border-t border-base-300 bg-base-100">
+  <form method="post" action="/conversations/{{ conversation_id }}/messages" class="mx-auto w-full max-w-3xl p-3">
+    <fieldset{% if running %} disabled{% endif %} class="flex items-end gap-2 rounded-box border border-base-300 bg-base-200 p-2">
+      <textarea name="text" rows="1" maxlength="{{ max_message_length }}" aria-label="Reply" placeholder="Reply…"
+        class="textarea textarea-ghost max-h-48 min-h-12 flex-1 resize-none text-base focus:outline-none focus:bg-transparent"></textarea>
+      <button type="submit" aria-label="Send" class="btn btn-circle btn-primary">
+        {% if running %}<span class="loading loading-spinner"></span>{% else %}{% include "_send_icon.html" %}{% endif %}
+      </button>
+    </fieldset>
+  </form>
+</footer>

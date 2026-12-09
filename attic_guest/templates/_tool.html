@@ -1,0 +1,34 @@
+{% macro status(call_id, result, running, oob) %}
+{% if result and result.is_error %}{% set state = "error" %}{% elif result %}{% set state = "done" %}{% elif running %}{% set state = "running" %}{% else %}{% set state = "error" %}{% endif %}
+<span id="tool-{{ call_id }}-status" data-status="{{ state }}"{% if oob %} hx-swap-oob="true"{% endif %}
+  class="badge badge-sm ml-auto shrink-0 {% if state == 'done' %}badge-success{% elif state == 'error' %}badge-error{% else %}badge-ghost{% endif %}">
+  {% if state == "running" %}<span class="loading loading-spinner loading-xs"></span>{% endif %}{{ state }}
+</span>
+{% endmacro %}
+
+{% macro result_block(call_id, result, running, oob) %}
+<div id="tool-{{ call_id }}-result"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if result %}
+  <p class="mt-2 mb-1 text-xs font-medium uppercase text-base-content/60">{% if result.is_error %}Error{% else %}Result{% endif %}</p>
+  <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-box bg-base-100 p-2 text-xs">{{ result.content | pretty_json }}</pre>
+  {% elif not running %}
+  <p class="mt-2 text-xs text-base-content/60">No result.</p>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro row(call, result, running) %}
+<div id="tool-{{ call.call_id }}" data-tool="{{ call.name }}" class="collapse collapse-arrow min-w-0 rounded-box border border-base-300 bg-base-200/60 text-sm">
+  <input type="checkbox" aria-label="Show details of {{ call.name }}">
+  <div class="collapse-title flex min-h-0 min-w-0 items-center gap-2 py-2">
+    <span class="shrink-0 font-mono font-medium">{{ call.name }}</span>
+    <span class="min-w-0 truncate text-base-content/60">{{ call.arguments | tool_summary }}</span>
+    {{ status(call.call_id, result, running, False) }}
+  </div>
+  <div class="collapse-content min-w-0">
+    <p class="mb-1 text-xs font-medium uppercase text-base-content/60">Arguments</p>
+    <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-box bg-base-100 p-2 text-xs">{{ call.arguments | pretty_json }}</pre>
+    {{ result_block(call.call_id, result, running, False) }}
+  </div>
+</div>
+{% endmacro %}

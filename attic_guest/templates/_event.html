@@ -1,0 +1,26 @@
+{% import "_tool.html" as tool %}
+{% set p = event.payload %}
+{% if event.kind == "user_message" %}
+<div id="event-{{ event.seq }}" class="chat chat-end">
+  <div class="chat-bubble chat-bubble-primary whitespace-pre-wrap break-words">{{ p.text }}</div>
+</div>
+{% elif event.kind == "assistant_message" %}
+<div id="event-{{ event.seq }}" class="assistant prose max-w-none break-words prose-img:my-2 prose-img:max-h-80 prose-img:rounded-box">{{ p.text | markdown }}</div>
+{% elif event.kind == "tool_call" %}
+<div id="event-{{ event.seq }}">{{ tool.row(p, results.get(p.call_id), running) }}</div>
+{% elif event.kind == "tool_result" %}
+<span id="event-{{ event.seq }}" hidden></span>
+{% if live %}{{ tool.status(p.call_id, p, False, True) }}{{ tool.result_block(p.call_id, p, False, True) }}{% endif %}
+{% elif event.kind == "run_failed" %}
+<div id="event-{{ event.seq }}" role="alert" class="alert alert-error alert-soft break-words">
+  <span>Run failed: {{ p.reason }}</span>
+</div>
+{% else %}
+<span id="event-{{ event.seq }}" hidden></span>
+{% endif %}
+{% if live and event.kind in ("assistant_message", "run_finished", "run_failed") %}
+<div id="draft" hx-swap-oob="innerHTML"></div>
+{% endif %}
+{% if live and event.kind in ("run_started", "run_finished", "run_failed") %}
+{% with running = event.kind == "run_started" %}{% include "_thinking.html" %}{% include "_controls.html" %}{% endwith %}
+{% endif %}

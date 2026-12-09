@@ -1,0 +1,11 @@
+@import "tailwindcss";
+@source "../templates";
+@source "../rendering.py";
+@plugin "@tailwindcss/typography";
+@plugin "./daisyui.mjs" {
+  themes: light --default, dark --prefersdark;
+}
+
+#draft:not(:empty) + #thinking {
+  display: none;
+}

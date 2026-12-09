@@ -1,0 +1,57 @@
+name: attic-guest
+
+x-app: &app
+  build:
+    context: .
+    target: app
+  image: attic-guest
+  env_file: .env
+  volumes:
+    - data:/data
+
+x-test-env: &test-env
+  OPENAI_KEY: test-openai-key
+  OPENAI_BASE_URL: http://fakes:8000/v1
+  ATTIC_URL: http://fakes:8000
+  ATTIC_KEY: e2e-key
+  LANGFUSE_PUBLIC_KEY: pk-lf-test
+  LANGFUSE_SECRET_KEY: sk-lf-test
+  LANGFUSE_BASE_URL: http://fakes:8000
+
+services:
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+
+  web:
+    <<: *app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  fakes:
+    profiles: [test, e2e]
+    build:
+      context: .
+      target: test
+    image: attic-guest-test
+    command: ["uvicorn", "tests.fakes.app:app", "--host", "0.0.0.0", "--port", "8000"]
+
+  test:
+    profiles: [test]
+    image: attic-guest-test
+    depends_on:
+      - fakes
+    environment:
+      <<: *test-env
+      DATABASE_URL: sqlite+aiosqlite:////tmp/test.db
+    command: ["pytest", "tests/unit"]
+
+  check:
+    profiles: [test]
+    image: attic-guest-test
+    command: ["sh", "-c", "ruff check . && ruff format --check . && mypy attic_guest tests migrations"]
+
+volumes:
+  data:
