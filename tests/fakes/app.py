@@ -73,7 +73,7 @@ async def record_and_authorize(request: Request, call_next: Callable[[Request], 
             "method": request.method,
             "path": request.url.path,
             "authorization": request.headers.get("authorization"),
-            "body": body.decode("latin-1"),
+            "body": body.decode("utf-8", errors="replace"),
         }
     )
     if request.url.path.startswith("/mcp") and request.headers.get("authorization") != "Bearer e2e-key":
@@ -181,6 +181,12 @@ def script(response_id: str, prompt: str, tool_output: str | None) -> list[dict[
         return text_events(response_id, "Hello there!")
     if "MARKDOWN" in prompt:
         return text_events(response_id, "Found:\n\n- **Red drill**\n- Blue drill")
+    if "CARD" in prompt:
+        return text_events(
+            response_id,
+            "Found one:\n\n> ![Red drill](http://fakes:8000/files/drill.png)\n>\n"
+            "> **[Red drill](http://fakes:8000/assets/a1)**\n>\n> A cordless drill with two batteries.",
+        )
     if "IMAGE" in prompt:
         return text_events(response_id, "Here it is:\n\n![Red drill](http://fakes:8000/files/drill.png)")
     if "HTML" in prompt:

@@ -204,6 +204,11 @@ async def test_run_is_traced_with_conversation_as_session(engine: AsyncEngine) -
         ("MARKDOWN", "Found:\n\n- **Red drill**", "- Blue drill"),
         ("HTML", "<script>alert(1)</script>", "<script>alert(1)</script>"),
         ("LONG", "Line 1 of the long answer.", "Line 40 of the long answer."),
+        (
+            "CARD",
+            "Found one:\n\n> ![Red drill](http://fakes:8000/files/drill.png)",
+            "> A cordless drill with two batteries.",
+        ),
     ],
 )
 async def test_fake_scripted_answers(engine: AsyncEngine, prompt: str, answer_start: str, answer_end: str) -> None:
@@ -253,4 +258,7 @@ async def test_every_model_call_carries_the_instructions(app: FastAPI) -> None:
         assert body["instructions"].startswith(
             "You help guests find out whether an item is in the owner's attic, so they can ask the owner to bring it."
         )
-        assert "write its name as a Markdown link to http://fakes:8000/assets/<id>" in body["instructions"]
+        assert "> **[<item name>](http://fakes:8000/assets/<id>)**" in body["instructions"]
+        assert 'both "блютуз" and "Bluetooth", both "лора" and "LoRa"' in body["instructions"]
+        assert "copy the description from Attic word for word" in body["instructions"]
+        assert "translate the full description into that language" in body["instructions"]

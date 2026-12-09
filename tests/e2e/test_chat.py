@@ -279,3 +279,29 @@ def test_photo_in_answer_is_shown_within_height_limit(page: Page) -> None:
     box = photo.bounding_box()
     assert box is not None
     assert 0 < box["height"] <= 320
+
+
+def test_blockquote_renders_as_item_card(page: Page) -> None:
+    page.goto("/")
+    page.fill("textarea", "CARD please")
+    page.click("button")
+
+    card = page.locator("#events .assistant blockquote")
+    expect(card.get_by_role("link", name="Red drill")).to_have_attribute("href", "http://fakes:8000/assets/a1")
+    expect(card).to_contain_text("A cordless drill with two batteries.")
+    page.wait_for_function("document.querySelector('#events .assistant blockquote img').naturalHeight === 900")
+    box = card.get_by_role("img", name="Red drill").bounding_box()
+    assert box is not None
+    assert 0 < box["height"] <= 192
+    styles = card.evaluate(
+        """card => {
+            const paragraphs = card.querySelectorAll("p");
+            const last = paragraphs[paragraphs.length - 1];
+            return {
+                fontStyle: getComputedStyle(last).fontStyle,
+                before: getComputedStyle(paragraphs[0], "::before").content,
+                after: getComputedStyle(last, "::after").content,
+            };
+        }"""
+    )
+    assert styles == {"fontStyle": "normal", "before": "none", "after": "none"}
